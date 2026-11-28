@@ -362,7 +362,7 @@
   .ms-row.current .ms-time{color:var(--green);font-weight:700;}
   .ms-time{font-family:'JetBrains Mono',monospace;color:var(--text-mid);white-space:nowrap;overflow:hidden;text-overflow:clip;}
   .ms-name{color:var(--text-hi);overflow:hidden;display:flex;align-items:center;gap:6px;}
-  .ms-name-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;unicode-bidi:isolate;}
+  .ms-name-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;unicode-bidi:isolate;line-height:1.35;}
   .ms-current-name,#msBreakdownTitle{unicode-bidi:isolate;}
   .ms-name-tap{cursor:pointer;}
   .ms-name-tap .ms-name-text{text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:var(--text-dim);}
@@ -3859,7 +3859,7 @@ function msDecodeCsvBytes(buf){
   try { return new TextDecoder('utf-8', {fatal:true}).decode(b).replace(/^\uFEFF/, ''); }
   catch(e){ return new TextDecoder('windows-1252').decode(b); }
 }
-function msEsc(s){ s = String(s); if(s.normalize) s = s.normalize('NFC'); return s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function msEsc(s){ s = String(s); if(s.normalize) s = s.normalize('NFC'); return s.replace(/[\u115F\u1160\u3164\uFFA0]/g,'\u2002').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
 // Lightweight formatting for the Daily Summary text: supports **bold**,
 // "- " bullet lists, and "## " section headers. Input is escaped first
