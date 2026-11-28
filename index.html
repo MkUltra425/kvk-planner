@@ -3859,7 +3859,10 @@ function msDecodeCsvBytes(buf){
   try { return new TextDecoder('utf-8', {fatal:true}).decode(b).replace(/^\uFEFF/, ''); }
   catch(e){ return new TextDecoder('windows-1252').decode(b); }
 }
-function msEsc(s){ s = String(s); if(s.normalize) s = s.normalize('NFC'); return s.replace(/[\u115F\u1160\u3164\uFFA0]/g,'\u2002').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+// Player names can hold blank Hangul fillers (drawn as boxes) and combining
+// double breves (U+035C-U+0362) that many fonts can't stack, which also show as boxes.
+function msDisplayName(s){ s = String(s == null ? '' : s); if(s.normalize) s = s.normalize('NFC'); return s.replace(/[\u115F\u1160\u3164\uFFA0]/g,'\u2002').replace(/[\u035C-\u0362]/g,''); }
+function msEsc(s){ s = String(s); if(s.normalize) s = s.normalize('NFC'); return s.replace(/[\u115F\u1160\u3164\uFFA0]/g,'\u2002').replace(/[\u035C-\u0362]/g,'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
 // Lightweight formatting for the Daily Summary text: supports **bold**,
 // "- " bullet lists, and "## " section headers. Input is escaped first
@@ -7327,7 +7330,7 @@ function msOpenBreakdown(pid){
     });
     document.addEventListener('keydown', function(e){ if(e.key === 'Escape') back.classList.remove('open'); });
   }
-  document.getElementById('msBreakdownTitle').textContent = p.name || 'Player';
+  document.getElementById('msBreakdownTitle').textContent = msDisplayName(p.name) || 'Player';
   document.getElementById('msBreakdownBody').innerHTML = msDay1BreakdownHtml(p);
   back.classList.add('open');
 }
@@ -7945,7 +7948,7 @@ function sbRender(){
   });
   sbEl('reserve').hidden=!sbReserve.length;var reserve=sbEl('reserve-list');reserve.textContent='';
   sbReserve.forEach(function(p,i){var row=document.createElement('div');row.className='sb-reserve-row'+(p.kid===sbMyId?' sb-mine':'');
-    var label=document.createElement('span');label.className='sb-player notranslate';label.textContent=(i+1)+'. '+p.name;label.title='ID '+p.kid;sbSourceTag(label,p);row.appendChild(label);
+    var label=document.createElement('span');label.className='sb-player notranslate';label.textContent=(i+1)+'. '+msDisplayName(p.name);label.title='ID '+p.kid;sbSourceTag(label,p);row.appendChild(label);
     var score=document.createElement('span');score.textContent=sbFmt(p.score);row.appendChild(score);
     if(EDIT_MODE)sbEditorButtons(row,p);reserve.appendChild(row);
   });
