@@ -342,6 +342,8 @@
     display:grid;gap:10px;align-items:center;padding:7px 8px;border-bottom:1px solid var(--line);font-size:11px;
   }
   .ms-row:last-child{border-bottom:none;}
+  /* Scheduler rows (Chief Minister / King appointment schedule) get a little more breathing room. */
+  #msBody .ms-row,#kingApptViewBody .ms-row{padding-top:11px;padding-bottom:11px;}
   .ms-row-tall{padding-top:14px;padding-bottom:14px;}
   .ms-head-row-tall{padding-top:9px;padding-bottom:9px;}
   /* Keep all opponent scouting tables on the same row rhythm. */
@@ -1221,6 +1223,7 @@
     .ms-stat-v{ font-size:14px; }
     .ms-stat-l{ font-size:8px; }
     .ms-row, .ms-head-row{ font-size:9.5px; padding:5px 4px; gap:4px; }
+    #msBody .ms-row, #kingApptViewBody .ms-row{ padding-top:8px; padding-bottom:8px; }
     .ms-time{ font-size:9px; }
     .ms-val, .ms-pts{ font-size:9.5px; }
     .ms-actions{ flex-wrap:wrap; }
