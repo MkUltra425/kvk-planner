@@ -573,6 +573,7 @@
   .ms-apply-check-text small{display:block;font-size:11.5px;color:var(--text-dim);margin-top:2px;}
   .ms-apply-field label.ms-apply-check{display:flex;text-transform:none;letter-spacing:0;font-weight:500;margin-bottom:0;}
   .ms-tc-stack{display:inline-flex;flex-direction:column;align-items:center;gap:2px;line-height:1.1;}
+  .ms-t10-sub{font-size:11px;color:var(--text-dim);}
   .ms-t11-tag{display:inline-block;padding:1px 5px;border-radius:5px;background:rgba(74,214,199,.14);color:var(--teal);font:700 9.5px/1.3 'JetBrains Mono',monospace;}
   .ms-apply-idcheck{font-size:11.5px;margin-top:6px;min-height:14px;line-height:1.4;}
   .ms-apply-manual{
@@ -1444,6 +1445,14 @@
         <div class="ms-apply-error" id="msApplyError" style="display:none;"></div>
 
         <div id="msApplyStep1">
+          <div class="ms-apply-field" id="msApplyT11Wrap" style="display:none;">
+            <label class="ms-apply-check" for="msApplyT11">
+              <input type="checkbox" id="msApplyT11">
+              <span class="ms-apply-check-text">I have T11 troops unlocked <span class="ms-field-optional">(any troop type)</span>
+                <small>Tick this if you can train T11 Infantry, Archers or Cavalry. You can then enter T10s to promote to T11 too.</small></span>
+            </label>
+          </div>
+
           <div class="ms-apply-hint" id="msApplyAutoCalcHint" style="display:none;">
             Your KvK Potential is calculated automatically from your level and resources below &mdash; you don't need to figure it out yourself.
           </div>
@@ -1503,19 +1512,22 @@
             <div class="ms-field-label-row">
               <label for="msApplyT9">T9 Troop Count <span class="ms-field-optional">(optional)</span></label>
               <button type="button" class="ms-info-tip" aria-label="About T9 troop count">i
-                <span class="ms-info-popover" id="msT9Help" role="tooltip">Enter the number of existing T9 troops you expect to promote to T10 during the appointment. The calculator applies speedups to those promotions first, then uses any remaining time for new T10 training. Leave this blank if you have none or do not know the count.</span>
+                <span class="ms-info-popover" id="msT9Help" role="tooltip">Enter the number of existing T9 troops you expect to promote to T10 during the appointment. The calculator applies speedups to those promotions first, then uses any remaining time for new training (T11 if ticked above, otherwise T10). Leave this blank if you have none or do not know the count.</span>
               </button>
             </div>
             <input type="text" inputmode="numeric" id="msApplyT9" placeholder="e.g. 500000" aria-describedby="msT9Help">
           </div>
 
-          <div class="ms-apply-field" id="msApplyT11Wrap" style="display:none;">
-            <label class="ms-apply-check" for="msApplyT11">
-              <input type="checkbox" id="msApplyT11">
-              <span class="ms-apply-check-text">I have T11 troops unlocked <span class="ms-field-optional">(any troop type)</span>
-                <small>New training is scored as T11 (3m, 75 points each) instead of T10 (2m 32s, 60 points each).</small></span>
-            </label>
+          <div class="ms-apply-field" id="msApplyT10Wrap" style="display:none;">
+            <div class="ms-field-label-row">
+              <label for="msApplyT10">T10 Troop Count <span class="ms-field-optional">(optional)</span></label>
+              <button type="button" class="ms-info-tip" aria-label="About T10 troop count">i
+                <span class="ms-info-popover" id="msT10Help" role="tooltip">Enter the number of existing T10 troops you expect to promote to T11 during the appointment. The calculator promotes your T9s first, then these T10s, then uses any remaining time for new T11 training. Leave this blank if you have none or do not know the count.</span>
+              </button>
+            </div>
+            <input type="text" inputmode="numeric" id="msApplyT10" placeholder="e.g. 200000" aria-describedby="msT10Help">
           </div>
+
 
 
         </div>
@@ -4825,7 +4837,7 @@ function msCalcD4Pts(sp, t9, t10, t11, speedPct){
   // T9->T10 promotions first: they earn the most points per second.
   // (Kept as before: every entered T9 scores, even past the speedup time.)
   remainingSec -= t9n * promoSecPerTroop; pts += t9n * 15;
-  // T10->T11 promotions (only from imported Chief Minister rows with a T10 count).
+  // T10->T11 promotions (only when T11 is unlocked).
   if(t11 && t10n > 0){
     var t10Done = Math.min(t10n, Math.floor(Math.max(0, remainingSec) / promo11SecPerTroop));
     remainingSec -= t10Done * promo11SecPerTroop; pts += t10Done * 15;
@@ -6118,6 +6130,7 @@ function msOpenApplyModal(key){
   document.getElementById('msApplyGold').value = '';
   document.getElementById('msApplyT9').value = '';
   document.getElementById('msApplyT11').checked = false;
+  document.getElementById('msApplyT10').value = '';
   msAvailResetState();
   document.getElementById('msApplyError').style.display = 'none';
   var isConstruction = (key === 'd1');
@@ -6131,6 +6144,7 @@ function msOpenApplyModal(key){
   document.getElementById('msApplySpeedups').placeholder = isConstruction ? 'e.g. 20 (0 if none)' : 'e.g. 20';
   document.getElementById('msApplyT9Wrap').style.display = isNobleAdvisor ? 'block' : 'none';
   document.getElementById('msApplyT11Wrap').style.display = isNobleAdvisor ? 'block' : 'none';
+  msSyncT10Field();
   var check = document.getElementById('msApplyIdCheck');
   if(check){ check.textContent = ''; check.className = 'ms-apply-idcheck'; }
   msApplyLookupResult = null;
@@ -6141,6 +6155,15 @@ function msOpenApplyModal(key){
   // scrolling): step 1 collects the applicant's info, step 2 is just the
   // availability timeline. Always reopen on step 1.
   msSetApplyStep(1);
+}
+
+// The T10 count only matters when T11 is unlocked (T10 -> T11 promotion),
+// so it is shown only while the T11 checkbox on the Noble Advisor form is ticked.
+function msSyncT10Field(){
+  var box=document.getElementById('msApplyT11');
+  var t11Wrap=document.getElementById('msApplyT11Wrap');
+  var show=!!(box&&box.checked&&t11Wrap&&t11Wrap.style.display!=='none');
+  document.getElementById('msApplyT10Wrap').style.display=show?'block':'none';
 }
 
 function msCloseApplyModal(){
@@ -6175,7 +6198,8 @@ function msPrefillFromPriorApplication(kingshotId){
   fillIfEmpty('msApplyGold',prior.gold);
   fillIfEmpty('msApplyT9',prior.t9);
   var t11Box=document.getElementById('msApplyT11');
-  if(t11Box&&prior.t11&&!t11Box.checked){t11Box.checked=true;changed=true;}
+  if(t11Box&&prior.t11&&!t11Box.checked){t11Box.checked=true;changed=true;msSyncT10Field();}
+  if(prior.t11)fillIfEmpty('msApplyT10',prior.t10||null);
 
   if(!msAvailRanges.length){
     var ranges=[];
@@ -6298,6 +6322,11 @@ function msApplyGoToStep2(){
     var t9 = parseInt(t9Raw, 10);
     if(isNaN(t9) || t9 < 0){ msApplyShowError('T9 count must be a positive whole number.'); return; }
   }
+  var t10Raw1 = document.getElementById('msApplyT10').value.trim();
+  if(document.getElementById('msApplyT10Wrap').style.display !== 'none' && t10Raw1){
+    var t10c = parseInt(t10Raw1, 10);
+    if(isNaN(t10c) || t10c < 0){ msApplyShowError('T10 count must be a positive whole number.'); return; }
+  }
 
   msSetApplyStep(2);
 }
@@ -6371,6 +6400,12 @@ function msSubmitApplication(){
     t9 = parseInt(t9Raw, 10);
     if(isNaN(t9) || t9 < 0){ msSetApplyStep(1); msApplyShowError('T9 count must be a positive whole number.'); return; }
   }
+  var t10 = 0;
+  var t10Raw = document.getElementById('msApplyT10').value.trim();
+  if(document.getElementById('msApplyT10Wrap').style.display !== 'none' && t10Raw){
+    t10 = parseInt(t10Raw, 10);
+    if(isNaN(t10) || t10 < 0){ msSetApplyStep(1); msApplyShowError('T10 count must be a positive whole number.'); return; }
+  }
 
   if(!msAvailRanges.length){
     msApplyShowError('Please mark at least one availability window on the timeline above.');
@@ -6425,10 +6460,10 @@ function msSubmitApplication(){
     var baseSpeed = D4_BASE_SPEED_DEFAULT;
     var effectiveSpeed = baseSpeed + D4_ADDITIONAL_BUFFS_TOTAL;
     var t11Unlocked = !!document.getElementById('msApplyT11').checked;
-    p.sp = sp + 'd'; p.t9 = t9; p.t10 = 0; p.t11 = t11Unlocked;
+    p.sp = sp + 'd'; p.t9 = t9; p.t10 = t11Unlocked ? t10 : 0; p.t11 = t11Unlocked;
     p.trainingSpeedBasePct = baseSpeed;
     p.trainingSpeedEffectivePct = effectiveSpeed;
-    p.pts = msCalcD4Pts(sp, t9, 0, t11Unlocked, effectiveSpeed);
+    p.pts = msCalcD4Pts(sp, t9, p.t10, t11Unlocked, effectiveSpeed);
   } else {
     // d4cm (Chief Minister overflow) \u2014 unchanged.
     p.sp = sp + 'd'; p.t9 = 0; p.t10 = 0; p.t11 = false; p.pts = msCalcD4Pts(sp, 0, 0, false);
@@ -6663,6 +6698,8 @@ async function submitBattleAvailability(){
   if(cancelBtn) cancelBtn.addEventListener('click', msCloseApplyModal);
   if(backBtn) backBtn.addEventListener('click', function(){ msSetApplyStep(1); });
   if(continueBtn) continueBtn.addEventListener('click', msApplyGoToStep2);
+  var t11Check = document.getElementById('msApplyT11');
+  if(t11Check) t11Check.addEventListener('change', msSyncT10Field);
   if(submitBtn) submitBtn.addEventListener('click', msSubmitApplication);
   if(backdrop) backdrop.addEventListener('click', function(e){
     if(e.target === backdrop) msCloseApplyModal();
@@ -6705,7 +6742,7 @@ function msColsFor(key){
     {h:'Time', w:timeW}, {h:'Player', w:playerW}, {h:'TC', w:'1fr'}, {h:itemIconHtml('truegold','Truegold','lg'), w:'1fr'}, {h:itemIconHtml('truegold_dust','Truegold Dust','lg'), w:'1fr'}, {h:itemIconHtml('general_speedup','Speedups','lg'), w:'1fr'}, {h:'Points', w:'1fr'}
   ];
   else if(key === 'd4') cols = [
-    {h:'Time', w:timeW}, {h:'Player', w:playerW}, {h:'TC', w:'1fr'}, {h:'T9 Count', w:'1fr'}, {h:itemIconHtml('training_speedup','Training Speedups','lg'), w:'1fr'}, {h:'Points', w:'1fr'}
+    {h:'Time', w:timeW}, {h:'Player', w:playerW}, {h:'TC', w:'1fr'}, {h:'T9 / T10', w:'1fr'}, {h:itemIconHtml('training_speedup','Training Speedups','lg'), w:'1fr'}, {h:'Points', w:'1fr'}
   ];
   else cols = [
     {h:'Time', w:timeW}, {h:'Player', w:playerW}, {h:'T9', w:'1fr'}, {h:'T10', w:'1fr'}, {h:'T11', w:'1fr'}, {h:'TC', w:'1fr'}, {h:itemIconHtml('truegold','Truegold','lg'), w:'1fr'}, {h:itemIconHtml('training_speedup','Training Speedups','lg'), w:'1fr'}, {h:'Points', w:'1fr'}
@@ -6746,7 +6783,7 @@ function msRowValues(key, p){
     return requested.concat([msTcValueHtml(p), msFmtNumFull(p.tg || 0), msFmtNumFull(p.dust || 0), msEsc(p.sp || '\u2014'), msFmtPts(p.pts || 0)]);
   }
   if(key === 'd4'){
-    return requested.concat([(p.t11 ? '<span class="ms-tc-stack">' + msTcValueHtml(p) + '<span class="ms-t11-tag" title="T11 unlocked">T11</span></span>' : msTcValueHtml(p)), msFmtNum(p.t9 || 0), msEsc(p.sp || '\u2014'), msFmtPts(p.pts || 0)]);
+    return requested.concat([(p.t11 ? '<span class="ms-tc-stack">' + msTcValueHtml(p) + '<span class="ms-t11-tag" title="T11 unlocked">T11</span></span>' : msTcValueHtml(p)), (p.t11 && p.t10 ? '<span class="ms-tc-stack">' + msFmtNum(p.t9 || 0) + '<span class="ms-t10-sub" title="T10 to promote to T11">' + msFmtNum(p.t10) + '</span></span>' : msFmtNum(p.t9 || 0)), msEsc(p.sp || '\u2014'), msFmtPts(p.pts || 0)]);
   }
   var common = [msTcValueHtml(p), msFmtNumFull(p.tg || 0), msEsc(p.sp || '\u2014'), msFmtPts(p.pts || 0)];
   return requested.concat([msFmtNum(p.t9||0), msFmtNum(p.t10||0), p.t11 ? 'Y' : 'N']).concat(common);
