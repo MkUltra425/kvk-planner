@@ -368,6 +368,7 @@
   .ms-name-tap .ms-name-text{text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:var(--text-dim);}
   .ms-name-tap:hover .ms-name-text,.ms-name-tap:focus-visible .ms-name-text{color:var(--teal);}
   .ms-bd-modal{max-width:560px;font-family:'Inter',var(--glyph-fallback),sans-serif;color:var(--text-hi);}
+  #msBreakdownBackdrop .ms-bd-modal{max-width:560px;}
   .ms-bd-sub{font-size:12.5px;color:var(--text-mid);margin:-6px 0 14px;line-height:1.5;}
   .ms-bd-section{margin-bottom:16px;}
   .ms-bd-title{font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-dim);margin-bottom:6px;}
@@ -4838,10 +4839,11 @@ function msD4Breakdown(sp, t9, t10, t11, speedPct){
   var remainingSec = totalSec;
   var steps = [];
   // T9->T10 promotions first: they earn the most points per second.
-  // (Kept as before: every entered T9 scores, even past the speedup time.)
-  steps.push({kind:'promo9', label:'T9 → T10', verb:'Promote', troops:t9n, of:t9n, baseSec:21, secEach:promoSecPerTroop,
-    sec:t9n * promoSecPerTroop, ptsEach:15, pts:t9n * 15});
-  remainingSec -= t9n * promoSecPerTroop;
+  // Only as many as the speedups can cover score.
+  var t9Done = Math.min(t9n, Math.floor(Math.max(0, remainingSec) / promoSecPerTroop));
+  steps.push({kind:'promo9', label:'T9 → T10', verb:'Promote', troops:t9Done, of:t9n, baseSec:21, secEach:promoSecPerTroop,
+    sec:t9Done * promoSecPerTroop, ptsEach:15, pts:t9Done * 15});
+  remainingSec -= t9Done * promoSecPerTroop;
   // T10->T11 promotions (only when T11 is unlocked).
   if(t11){
     var t10Done = Math.min(t10n, Math.floor(Math.max(0, remainingSec) / promo11SecPerTroop));
@@ -7416,7 +7418,7 @@ function msD4BreakdownHtml(p){
   html += '<div class="ms-bd-section"><div class="ms-bd-title">How the speedups are used</div><table class="ms-bd-table"><thead><tr>' +
     '<th>Step</th><th class="num">Troops</th><th class="num">Time each</th><th class="num">Time used</th><th class="num">Points</th></tr></thead><tbody>';
   r.steps.forEach(function(st, i){
-    var troops = msFmtNumFull(st.troops) + (st.kind === 'promo10' && st.troops < st.of ? '<br><span class="ms-bd-started">of ' + msFmtNumFull(st.of) + '</span>' : '');
+    var troops = msFmtNumFull(st.troops) + (st.of !== undefined && st.troops < st.of ? '<br><span class="ms-bd-started">of ' + msFmtNumFull(st.of) + '</span>' : '');
     html += '<tr><td class="nowrap">' + msEsc(st.label) + '<br><span class="ms-bd-started">' + msEsc(st.verb) + ' · ' + st.ptsEach + ' pts</span></td>' +
       '<td class="num">' + troops + '</td>' +
       '<td class="num">' + msEsc(msFmtSecs(st.secEach)) + '<br><span class="ms-bd-started">' + st.baseSec + 's base</span></td>' +
@@ -7429,9 +7431,8 @@ function msD4BreakdownHtml(p){
   }
   html += '</div>';
   var promo9 = r.steps[0];
-  if(promo9.sec > r.totalSec){
-    html += '<div class="ms-bd-note warn">Promoting all ' + msFmtNumFull(promo9.troops) + ' T9 takes ' + msEsc(msFmtSecs(promo9.sec)) +
-      ', more than the ' + msEsc(msFmtDays(spDays)) + ' of speedups. Every T9 still counts, so nothing is left for ' + (r.t11 ? 'T10 promotions or ' : '') + 'new training.</div>';
+  if(promo9.troops < promo9.of){
+    html += '<div class="ms-bd-note">Speedups ran out after ' + msFmtNumFull(promo9.troops) + ' of ' + msFmtNumFull(promo9.of) + ' T9 promotions. Only those promotions score, so nothing is left for ' + (r.t11 ? 'T10 promotions or ' : '') + 'new training.</div>';
   }
   var promo10 = r.steps.find(function(st){ return st.kind === 'promo10'; });
   if(promo10 && promo10.troops < promo10.of){
