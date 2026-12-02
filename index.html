@@ -4817,7 +4817,10 @@ var D4_BUFF_NOBLE_ADVISOR = 50;
 var D4_BUFF_MOBILIZE = 30;
 var D4_ADDITIONAL_BUFFS_TOTAL = D4_BUFF_NOBLE_ADVISOR + D4_BUFF_MOBILIZE;
 
-function msCalcD4Pts(sp, t9, t10, t11, speedPct){
+// Works out how a Noble Advisor applicant's speedups are spent and scored.
+// msCalcD4Pts and the schedule breakdown popup both use this, so they
+// always agree.
+function msD4Breakdown(sp, t9, t10, t11, speedPct){
   var DEFAULT_SPEED = D4_BASE_SPEED_DEFAULT + D4_ADDITIONAL_BUFFS_TOTAL;
   var effSpeed = (speedPct === undefined || speedPct === null || speedPct === '') ? DEFAULT_SPEED : parseFloat(speedPct);
   if(isNaN(effSpeed)) effSpeed = DEFAULT_SPEED;
@@ -4833,17 +4836,29 @@ function msCalcD4Pts(sp, t9, t10, t11, speedPct){
   var trainPts = t11 ? 75 : 60;
   var trainSecPerTroop = trainBaseSec / speedMultiplier;
   var remainingSec = totalSec;
-  var pts = 0;
+  var steps = [];
   // T9->T10 promotions first: they earn the most points per second.
   // (Kept as before: every entered T9 scores, even past the speedup time.)
-  remainingSec -= t9n * promoSecPerTroop; pts += t9n * 15;
+  steps.push({kind:'promo9', label:'T9 → T10', verb:'Promote', troops:t9n, of:t9n, baseSec:21, secEach:promoSecPerTroop,
+    sec:t9n * promoSecPerTroop, ptsEach:15, pts:t9n * 15});
+  remainingSec -= t9n * promoSecPerTroop;
   // T10->T11 promotions (only when T11 is unlocked).
-  if(t11 && t10n > 0){
+  if(t11){
     var t10Done = Math.min(t10n, Math.floor(Math.max(0, remainingSec) / promo11SecPerTroop));
-    remainingSec -= t10Done * promo11SecPerTroop; pts += t10Done * 15;
+    steps.push({kind:'promo10', label:'T10 → T11', verb:'Promote', troops:t10Done, of:t10n, baseSec:28, secEach:promo11SecPerTroop,
+      sec:t10Done * promo11SecPerTroop, ptsEach:15, pts:t10Done * 15});
+    remainingSec -= t10Done * promo11SecPerTroop;
   }
   var newTroopsTrained = Math.floor(Math.max(0, remainingSec) / trainSecPerTroop);
-  return pts + newTroopsTrained * trainPts;
+  steps.push({kind:'train', label:'New ' + (t11 ? 'T11' : 'T10'), verb:'Train', troops:newTroopsTrained, baseSec:trainBaseSec, secEach:trainSecPerTroop,
+    sec:newTroopsTrained * trainSecPerTroop, ptsEach:trainPts, pts:newTroopsTrained * trainPts});
+  remainingSec -= newTroopsTrained * trainSecPerTroop;
+  var pts = steps.reduce(function(a, st){ return a + st.pts; }, 0);
+  return {effSpeed:effSpeed, speedMultiplier:speedMultiplier, totalSec:totalSec, leftSec:remainingSec, t11:!!t11, steps:steps, pts:pts};
+}
+
+function msCalcD4Pts(sp, t9, t10, t11, speedPct){
+  return msD4Breakdown(sp, t9, t10, t11, speedPct).pts;
 }
 
 function msAvail(p, i, key){
@@ -7379,6 +7394,53 @@ function msDay1BreakdownHtml(p){
     '% plus Double Time, and research speed ' + RESEARCH_SPEED_BONUS_PCT + '% plus War Academy’s bonus.</div>';
   return html;
 }
+function msFmtSecs(sec){
+  sec = Math.max(0, sec || 0);
+  if(sec < 60) return (Math.round(sec * 10) / 10) + 's';
+  return msFmtDays(sec / 86400);
+}
+function msD4BreakdownHtml(p){
+  var spDays = parseFloat(p.sp) || 0;
+  var speed = p.trainingSpeedEffectivePct || (D4_BASE_SPEED_DEFAULT + D4_ADDITIONAL_BUFFS_TOTAL);
+  var r = msD4Breakdown(spDays, p.t9, p.t10, !!p.t11, speed);
+  var level = p.currentLevel || p.tcLevel || 0;
+  var html = '<div class="ms-bd-sub">TC ' + msEsc(level ? String(level) : 'unknown') + ' · ' + (r.t11 ? 'T11 unlocked' : 'No T11 yet') + '<br>Has ' +
+    msFmtNumFull(parseInt(p.t9) || 0) + ' T9' + (r.t11 ? ' · ' + msFmtNumFull(parseInt(p.t10) || 0) + ' T10' : '') + ' · ' +
+    itemIconHtml('training_speedup', 'Training Speedups', 'sm') + ' ' + msEsc(msFmtDays(spDays)) +
+    '<br>Requested time: ' + msEsc(msRequestedRangesText(p)) + '</div>';
+  html += '<div class="ms-bd-section"><div class="ms-bd-title">Training speed</div><table class="ms-bd-table"><tbody>' +
+    '<tr><td>Profile training speed (assumed for everyone)</td><td class="num">' + D4_BASE_SPEED_DEFAULT + '%</td></tr>' +
+    '<tr><td>Noble Advisor</td><td class="num">+' + D4_BUFF_NOBLE_ADVISOR + '%</td></tr>' +
+    '<tr><td>Mobilize</td><td class="num">+' + D4_BUFF_MOBILIZE + '%</td></tr>' +
+    '<tr class="ms-bd-total"><td>Total (troops train ' + (Math.round(r.speedMultiplier * 100) / 100) + '× faster)</td><td class="num">' + r.effSpeed + '%</td></tr></tbody></table></div>';
+  html += '<div class="ms-bd-section"><div class="ms-bd-title">How the speedups are used</div><table class="ms-bd-table"><thead><tr>' +
+    '<th>Step</th><th class="num">Troops</th><th class="num">Time each</th><th class="num">Time used</th><th class="num">Points</th></tr></thead><tbody>';
+  r.steps.forEach(function(st, i){
+    var troops = msFmtNumFull(st.troops) + (st.kind === 'promo10' && st.troops < st.of ? '<br><span class="ms-bd-started">of ' + msFmtNumFull(st.of) + '</span>' : '');
+    html += '<tr><td class="nowrap">' + msEsc(st.label) + '<br><span class="ms-bd-started">' + msEsc(st.verb) + ' · ' + st.ptsEach + ' pts</span></td>' +
+      '<td class="num">' + troops + '</td>' +
+      '<td class="num">' + msEsc(msFmtSecs(st.secEach)) + '<br><span class="ms-bd-started">' + st.baseSec + 's base</span></td>' +
+      '<td class="num">' + msEsc(msFmtSecs(st.sec)) + '</td><td class="num">' + msFmtNumFull(st.pts) + '</td></tr>';
+  });
+  html += '<tr class="ms-bd-total"><td>Total</td><td></td><td></td><td class="num">' + msEsc(msFmtSecs(r.totalSec - Math.max(0, r.leftSec))) +
+    '</td><td class="num">' + msFmtNumFull(r.pts) + '</td></tr></tbody></table>';
+  if(Math.round(p.pts || 0) !== r.pts){
+    html += '<div class="ms-bd-note warn">The schedule shows ' + msFmtNumFull(p.pts || 0) + ', worked out when they applied. The numbers here use the current calculator.</div>';
+  }
+  html += '</div>';
+  var promo9 = r.steps[0];
+  if(promo9.sec > r.totalSec){
+    html += '<div class="ms-bd-note warn">Promoting all ' + msFmtNumFull(promo9.troops) + ' T9 takes ' + msEsc(msFmtSecs(promo9.sec)) +
+      ', more than the ' + msEsc(msFmtDays(spDays)) + ' of speedups. Every T9 still counts, so nothing is left for ' + (r.t11 ? 'T10 promotions or ' : '') + 'new training.</div>';
+  }
+  var promo10 = r.steps.find(function(st){ return st.kind === 'promo10'; });
+  if(promo10 && promo10.troops < promo10.of){
+    html += '<div class="ms-bd-note">Speedups ran out after ' + msFmtNumFull(promo10.troops) + ' of ' + msFmtNumFull(promo10.of) + ' T10 promotions, so no new T11 are trained.</div>';
+  }
+  html += '<div class="ms-bd-note dim">Promotions go first because they score the most points per second. Times and points come from the TG5 troop training table and are the same for Infantry, Archer and Cavalry. ' +
+    (r.t11 ? '' : 'Without T11 unlocked, T10 count is not used and new troops are trained as T10.') + '</div>';
+  return html;
+}
 function msOpenBreakdown(pid){
   var p = msFindSchedulerPlayer(pid);
   if(!p) return;
@@ -7397,7 +7459,7 @@ function msOpenBreakdown(pid){
     document.addEventListener('keydown', function(e){ if(e.key === 'Escape') back.classList.remove('open'); });
   }
   document.getElementById('msBreakdownTitle').textContent = msDisplayName(p.name) || 'Player';
-  document.getElementById('msBreakdownBody').innerHTML = msDay1BreakdownHtml(p);
+  document.getElementById('msBreakdownBody').innerHTML = (msPlayers.d4 || []).indexOf(p) >= 0 ? msD4BreakdownHtml(p) : msDay1BreakdownHtml(p);
   back.classList.add('open');
 }
 // Capture phase so a tap on the name doesn't also trigger the row's own
@@ -7426,7 +7488,7 @@ function msNameCellHtml(p, key){
     avatarHtml = '<span class="ms-avatar-fallback"></span>';
   }
   var tag = p.carried ? ' <span style="color:var(--teal);font-size:9px;">NA&rarr;CM</span>' : '';
-  if(key === 'd1' && p.source === 'apply'){
+  if((key === 'd1' || key === 'd4') && p.source === 'apply'){
     return '<span class="ms-name ms-name-tap notranslate" translate="no" role="button" tabindex="0" data-ms-breakdown="' + msEsc(String(p.id)) +
       '" title="Show KvK Potential breakdown" aria-label="Show KvK Potential breakdown for ' + msEsc(p.name || 'this player') + '">' + avatarHtml +
       '<span class="ms-name-text">' + msEsc(p.name) + tag + '</span></span>';
