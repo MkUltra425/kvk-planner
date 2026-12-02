@@ -4873,17 +4873,64 @@ function msAvail(p, i, key){
   return ov(p.s1, p.e1) || (p.s2!==null && p.e2!==null && ov(p.s2, p.e2));
 }
 
+// Fills the open slots in sc (slots already holding someone stay put) with
+// players, who arrive in priority order (highest KvK potential first).
+// 1. Who gets a slot: each player is added with an augmenting path, so a
+//    player already placed can be moved to another slot in their range to
+//    make room, but is never dropped. That schedules as many people as
+//    possible, and on any tie the higher-potential players win.
+// 2. Which slot: going down the priority list, each scheduled player gets
+//    the earliest slot that still leaves room for everyone else scheduled.
+//    So a higher-potential player only moves later when a lower-potential
+//    player needs their earlier slot to be scheduled at all.
+function msFlexAssign(sc, players, key){
+  var open = [];
+  for(var i=0; i<MS_SLOTS; i++) if(!sc[i]) open.push(i);
+  var fits = players.map(function(p){ return open.filter(function(i){ return msAvail(p, i, key); }); });
+  // Bipartite matching (Kuhn's algorithm) over players idx[] using only
+  // slots not in taken. Returns slot -> player index, or null if someone
+  // in must[] cannot be placed.
+  function match(idx, taken, must){
+    var owner = {};
+    function tryPlace(pi, seen){
+      var f = fits[pi];
+      for(var k=0; k<f.length; k++){
+        var sl = f[k];
+        if(taken[sl] || seen[sl]) continue;
+        seen[sl] = true;
+        if(owner[sl] === undefined || tryPlace(owner[sl], seen)){ owner[sl] = pi; return true; }
+      }
+      return false;
+    }
+    var placed = [];
+    for(var n=0; n<idx.length; n++){
+      if(tryPlace(idx[n], {})) placed.push(idx[n]);
+      else if(must) return null;
+    }
+    return {owner:owner, placed:placed};
+  }
+  var all = players.map(function(_, n){ return n; });
+  var inSet = match(all, {}, false).placed; // priority order preserved
+  var taken = {};
+  inSet.forEach(function(pi, n){
+    var rest = inSet.slice(n+1);
+    for(var k=0; k<fits[pi].length; k++){
+      var sl = fits[pi][k];
+      if(taken[sl]) continue;
+      taken[sl] = true;
+      if(match(rest, taken, true)){ sc[sl] = players[pi]; return; }
+      delete taken[sl];
+    }
+  });
+  var used = new Set(sc.filter(Boolean).map(function(p){ return p.id; }));
+  players.forEach(function(p){ p.noSlot = !used.has(p.id); });
+  return sc;
+}
+
 function msAssign(q,key){
   var sc = new Array(MS_SLOTS).fill(null);
-  var used = new Set();
   var rest = q.slice().sort(function(a,b){ return b.pts - a.pts || a.entryOrder - b.entryOrder; });
-  rest.forEach(function(p){
-    for(var i=0; i<MS_SLOTS; i++){
-      if(!sc[i] && msAvail(p, i, key)){ sc[i] = p; used.add(p.id); break; }
-    }
-    p.noSlot = !used.has(p.id);
-  });
-  return sc;
+  return msFlexAssign(sc, rest, key);
 }
 
 function msDirectPlaceBySlot(players,key){
@@ -4904,14 +4951,9 @@ function msDirectPlaceBySlot(players,key){
     }
   });
 
-  var used = new Set(sc.filter(Boolean).map(function(p){ return p.id; }));
   var restApply = applyPlayers.slice().sort(function(a,b){ return (b.pts||0)-(a.pts||0) || a.entryOrder-b.entryOrder; });
-  restApply.forEach(function(p){
-    for(var i=0; i<MS_SLOTS; i++){
-      if(!sc[i] && msAvail(p, i, key)){ sc[i] = p; used.add(p.id); break; }
-    }
-    p.noSlot = !used.has(p.id);
-  });
+  msFlexAssign(sc, restApply, key);
+  var used = new Set(sc.filter(Boolean).map(function(p){ return p.id; }));
 
   csvPlayers.forEach(function(p){
     p.noSlot = !used.has(p.id);
